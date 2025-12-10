@@ -1,0 +1,58 @@
+﻿@page "/departments/create"
+
+@using Microsoft.EntityFrameworkCore
+@using SIMS.Data
+@inject IDbContextFactory<SIMS.Data.ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Create Department</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex align-items-center mb-4">
+        <a href="/departments" class="btn btn-outline-secondary me-3">
+<i class="bi bi-arrow-left"></i>
+        </a>
+        <h1 class="mb-0">
+         <i class="bi bi-building text-primary"></i> Create New Department
+      </h1>
+    </div>
+
+    <div class="row">
+    <div class="col-md-6">
+            <div class="card shadow-sm">
+ <div class="card-body">
+             <EditForm method="post" Model="Department" OnValidSubmit="AddDepartment" FormName="create" Enhance>
+              <DataAnnotationsValidator />
+   <ValidationSummary class="text-danger rounded p-3 mb-3 bg-light" role="alert"/>
+          
+               <div class="form-floating mb-4">
+          <InputText id="name" @bind-Value="Department.Name" class="form-control" placeholder="Enter department name"/>
+      <label for="name">Department Name</label>
+    <ValidationMessage For="() => Department.Name" class="text-danger small" />
+               </div>
+
+            <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-primary">
+              <i class="bi bi-check-circle"></i> Create Department
+    </button>
+    <a href="/departments" class="btn btn-outline-secondary">Cancel</a>
+     </div>
+       </EditForm>
+    </div>
+</div>
+   </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromForm]
+    private Department Department { get; set; } = new();
+
+    private async Task AddDepartment()
+    {
+        using var context = DbFactory.CreateDbContext();
+  context.Departments.Add(Department);
+        await context.SaveChangesAsync();
+  NavigationManager.NavigateTo("/departments");
+    }
+}

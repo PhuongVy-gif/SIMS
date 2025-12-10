@@ -1,0 +1,112 @@
+﻿@page "/my-grades"
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using SIMS.Data
+@attribute [Authorize]
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject UserManager<ApplicationUser> UserManager
+
+<PageTitle>My Grades</PageTitle>
+
+<div class="container mt-4">
+    <div class="d-flex align-items-center mb-4">
+        <h1 class="h3"><i class="bi bi-mortarboard-fill text-primary me-2"></i>My Academic Results</h1>
+    </div>
+
+    @if (isLoading)
+    {
+        <p><em>Loading your grades...</em></p>
+    }
+    else if (!MyEnrollments.Any())
+    {
+        <div class="alert alert-info">
+            You are not enrolled in any courses yet, or no grades have been published.
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="card-body p-0">
+                <table class="table table-hover table-striped mb-0 align-middle">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Course</th>
+                            <th>Subject</th>
+                            <th>Semester</th>
+                            <th class="text-center">Final Score (Total)</th>
+                            <th class="text-center">Rank</th>
+                            <th class="text-center">Updated</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in MyEnrollments)
+                        {
+                            var grade = item.Grades.FirstOrDefault();
+                            <tr>
+                                <td class="fw-bold">@item.Course?.Name</td>
+                                <td>@item.Course?.Subject?.Name</td>
+                                <td>@item.Course?.Semester?.Name</td>
+
+                                <td class="text-center fw-bold text-primary">
+                                    @(grade?.FinalScore?.ToString("0.0") ?? "-")
+                                </td>
+
+                                <td class="text-center">
+                                    @if (grade != null && grade.LetterGrade != null)
+                                    {
+                                        var badgeClass = grade.LetterGrade == "F" ? "bg-danger" : "bg-success";
+                                        <span class="badge @badgeClass" style="font-size: 0.9em">@grade.LetterGrade</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">Pending</span>
+                                    }
+                                </td>
+
+                                <td class="text-center small text-muted">
+                                    @(grade?.UpdatedDate?.ToString("dd/MM/yyyy") ?? "-")
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Enrollment> MyEnrollments = new();
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.Identity is not null && user.Identity.IsAuthenticated)
+        {
+            var currentUser = await UserManager.GetUserAsync(user);
+
+            if (currentUser != null)
+            {
+                using var context = await DbFactory.CreateDbContextAsync();
+
+                MyEnrollments = await context.Enrollments
+                    .AsNoTracking()
+                    .Include(e => e.Course)
+                        .ThenInclude(c => c.Subject)
+                    .Include(e => e.Course)
+                        .ThenInclude(c => c.Semester)
+                    .Include(e => e.Grades)
+                    .Where(e => e.StudentId == currentUser.Id) 
+                    .OrderByDescending(e => e.Course.Semester.Name)
+                    .ToListAsync();
+            }
+        }
+
+        isLoading = false;
+    }
+}

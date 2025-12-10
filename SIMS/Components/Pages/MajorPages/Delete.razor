@@ -1,0 +1,83 @@
+﻿@page "/majors/delete/{Id:int}"
+@using Microsoft.EntityFrameworkCore
+@using SIMS.Data
+@using Microsoft.AspNetCore.Components
+
+@rendermode InteractiveServer
+
+@inject IDbContextFactory<SIMS.Data.ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Delete Major</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex align-items-center mb-4">
+        <div>
+            <h1 class="h4 mb-0 text-danger"><i class="bi bi-trash-fill me-2"></i>Delete Major</h1>
+            <small class="text-muted">This action cannot be undone.</small>
+        </div>
+        <div class="ms-auto">
+            <a class="btn btn-outline-secondary" href="/majors"><i class="bi bi-arrow-left me-1"></i> Back to list</a>
+        </div>
+    </div>
+
+    <div class="card border-danger shadow-sm">
+        <div class="card-body">
+            @if (Major is null)
+            {
+                <p><em>Loading...</em></p>
+            }
+            else
+            {
+                <p class="lead">Bạn có chắc muốn xóa chuyên ngành này không?</p>
+
+                <dl class="row">
+                    <dt class="col-sm-3 text-muted">Major Name</dt>
+                    <dd class="col-sm-9">@Major.Name</dd>
+
+                    <dt class="col-sm-3 text-muted">Department</dt>
+                    <dd class="col-sm-9">@Major.Department?.Name</dd>
+                </dl>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-danger" @onclick="ConfirmDelete">Delete permanently</button>
+                    <a class="btn btn-outline-secondary" href="/majors">Cancel</a>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Major? Major { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+        Major = await context.Majors
+            .Include(m => m.Department)
+            .FirstOrDefaultAsync(m => m.Id == Id);
+
+        if (Major is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+        }
+    }
+
+    private async Task ConfirmDelete()
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+        var majorToDelete = await context.Majors.FindAsync(Id);
+
+        if (majorToDelete != null)
+        {
+            context.Majors.Remove(majorToDelete);
+            await context.SaveChangesAsync();
+        }
+
+        NavigationManager.NavigateTo("/majors");
+    }
+}

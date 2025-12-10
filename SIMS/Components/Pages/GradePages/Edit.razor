@@ -1,0 +1,146 @@
+﻿@page "/grades/edit/{Id:int}"
+@using Microsoft.EntityFrameworkCore
+@using SIMS.Data
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+
+<PageTitle>Edit Grade</PageTitle>
+
+<h1>Grade Student</h1>
+
+@if (enrollment == null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card mb-3">
+                <div class="card-header bg-light">
+                    <strong>Student Info</strong>
+                </div>
+                <div class="card-body">
+                    <p><strong>Student:</strong> @enrollment.Student?.Name (@enrollment.Student?.StudentId)</p>
+                    <p><strong>Course:</strong> @enrollment.Course?.Name</p>
+                    <p><strong>Subject:</strong> @enrollment.Course?.Subject?.Name</p>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <strong>Enter Scores</strong>
+                </div>
+                <div class="card-body">
+                    <EditForm Model="gradeModel" OnValidSubmit="SaveGrade" FormName="GradeEntryForm">
+                        <DataAnnotationsValidator />
+                        <InputNumber @bind-Value="gradeModel.Id" hidden />
+                        <InputNumber @bind-Value="gradeModel.EnrollmentId" hidden />
+
+                        <div class="mb-3">
+                            <label class="form-label">Final Score / Total Score</label>
+                            <InputNumber @bind-Value="gradeModel.FinalScore" class="form-control" min="0" max="100" />
+                        </div>
+
+                        <div class="alert alert-info">
+                            <strong>Projected Grade:</strong>
+                            @(CalculateTotal()?.ToString("0.00") ?? "N/A")
+                            (Rank: @CalculateLetter())
+                        </div>
+
+                        <button type="submit" class="btn btn-success">Save Grade</button>
+                        <a href="/grades" class="btn btn-secondary">Cancel</a>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Enrollment? enrollment;
+
+    [SupplyParameterFromForm]
+    private Grade gradeModel { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+
+        enrollment = await context.Enrollments
+            .Include(e => e.Student)
+            .Include(e => e.Course).ThenInclude(c => c.Subject)
+            .FirstOrDefaultAsync(e => e.Id == Id);
+
+        if (enrollment == null)
+        {
+            NavigationManager.NavigateTo("/grades");
+            return;
+        }
+
+        var httpContext = HttpContextAccessor.HttpContext;
+        // Nếu là GET request
+        if (httpContext != null && HttpMethods.IsGet(httpContext.Request.Method))
+        {
+            var existingGrade = await context.Grades.FirstOrDefaultAsync(g => g.EnrollmentId == Id);
+            if (existingGrade != null) gradeModel = existingGrade;
+            else gradeModel = new Grade { EnrollmentId = Id };
+        }
+        else // Nếu là POST
+        {
+            if (gradeModel.EnrollmentId == 0) gradeModel.EnrollmentId = Id;
+        }
+    }
+
+    private decimal? CalculateTotal()
+    {
+        return gradeModel.FinalScore;
+    }
+
+    private string CalculateLetter()
+    {
+        var total = CalculateTotal();
+        if (!total.HasValue) return "N/A";
+
+        return total.Value >= 90 ? "D" :
+               total.Value >= 80 ? "M" :
+               total.Value >= 65 ? "P" : "F";
+    }
+
+    private async Task SaveGrade()
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+
+        gradeModel.TotalScore = CalculateTotal();
+        gradeModel.LetterGrade = CalculateLetter();
+        gradeModel.MidtermScore = null;
+        gradeModel.UpdatedDate = DateTime.Now;
+
+        if (gradeModel.Id == 0)
+        {
+            var exists = await context.Grades.AnyAsync(g => g.EnrollmentId == gradeModel.EnrollmentId);
+            if (!exists) context.Grades.Add(gradeModel);
+            else
+            {
+                var dbGrade = await context.Grades.FirstAsync(g => g.EnrollmentId == gradeModel.EnrollmentId);
+                dbGrade.MidtermScore = null;
+                dbGrade.FinalScore = gradeModel.FinalScore;
+                dbGrade.TotalScore = gradeModel.TotalScore;
+                dbGrade.LetterGrade = gradeModel.LetterGrade;
+                dbGrade.UpdatedDate = DateTime.Now;
+            }
+        }
+        else
+        {
+            context.Grades.Update(gradeModel);
+        }
+
+        await context.SaveChangesAsync();
+        NavigationManager.NavigateTo("/grades");
+    }
+}

@@ -1,0 +1,105 @@
+@page "/users"
+@using System.Linq
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.QuickGrid
+@using Microsoft.AspNetCore.Identity
+@using SIMS.Data
+@inject UserManager<ApplicationUser> UserManager
+@inject NavigationManager NavigationManager
+
+<PageTitle>Users</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0"><i class="bi bi-people me-2 text-primary"></i>Users</h1>
+            <small class="text-muted">Manage application users and roles</small>
+        </div>
+        <div class="ms-auto">
+            <a href="/users/create" class="btn btn-outline-secondary"><i class="bi bi-plus-circle me-1"></i> Create New User</a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+
+            @if (Users == null || !Users.Any())
+            {
+                <div class="text-center text-muted py-4">No users found.</div>
+            }
+            else
+            {
+                <QuickGrid TItem="UserRow" Items="@(FilteredUsers.AsQueryable())" Class="table table-hover">
+                    <PropertyColumn Title="Email" Property="u => u.Email" />
+                    <PropertyColumn Title="Name" Property="u => u.Name" />
+                    <PropertyColumn Title="Student ID" Property="u => u.StudentId" />
+                    <PropertyColumn Title="Roles" Property="u => u.Roles" />
+
+                    <TemplateColumn Class="text-center align-middle" Context="user">
+                        <HeaderTemplate>
+                            <div class="text-center w-100 fw-bold">
+                                Actions
+                            </div>
+                        </HeaderTemplate>
+
+                        <ChildContent>
+                            <a href="@($"/users/edit?id={user.Id}")" class="btn btn-sm btn-outline-primary me-1">
+                                <i class="bi bi-pencil me-1"></i> Edit
+                            </a>
+                            <a href="@($"/users/details?id={user.Id}")" class="btn btn-sm btn-outline-info me-1">
+                                <i class="bi bi-info-circle me-1"></i> Details
+                            </a>
+                            <a href="@($"/users/delete?id={user.Id}")" class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-trash me-1"></i> Delete
+                            </a>
+                        </ChildContent>
+                    </TemplateColumn>
+
+                </QuickGrid>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<UserRow>? Users { get; set; } = new();
+    private string searchTerm = string.Empty;
+
+    private List<UserRow> FilteredUsers => string.IsNullOrWhiteSpace(searchTerm) ? Users ?? new() : (Users ?? new()).Where(u =>
+        (u.Email ?? string.Empty).Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+        || (u.Name ?? string.Empty).Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+        || (u.StudentId ?? string.Empty).Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+    ).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var allUsers = await UserManager.Users.ToListAsync();
+        Users = new List<UserRow>(allUsers.Count);
+        foreach (var u in allUsers)
+        {
+            var roles = await UserManager.GetRolesAsync(u);
+            Users.Add(new UserRow
+            {
+                Id = u.Id,
+                Email = u.Email ?? string.Empty,
+                Name = u.Name ?? string.Empty,
+                StudentId = u.StudentId ?? string.Empty,
+                Roles = string.Join(", ", roles)
+            });
+        }
+    }
+
+    private void OnSearch(ChangeEventArgs e)
+    {
+        searchTerm = e?.Value?.ToString() ?? string.Empty;
+    }
+
+    private sealed class UserRow
+    {
+        public string Id { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string StudentId { get; set; } = "";
+        public string Roles { get; set; } = "";
+    }
+}

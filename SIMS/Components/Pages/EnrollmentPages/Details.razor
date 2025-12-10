@@ -1,0 +1,82 @@
+@page "/enrollments/details/{Id:int}"
+@using Microsoft.EntityFrameworkCore
+@using SIMS.Data
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Enrolled Students</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex align-items-center mb-4">
+        <a class="btn btn-outline-secondary me-3" href="/enrollments"><i class="bi bi-arrow-left"></i></a>
+        <h1 class="h4 mb-0"><i class="bi bi-people text-primary me-2"></i>Enrolled Students</h1>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            @if (Course == null)
+            {
+                <p><em>Loading...</em></p>
+            }
+            else
+            {
+                <h3 class="mb-3">@Course.Name</h3>
+                <p class="text-muted mb-3">@Course.Subject?.Name — @Course.Semester?.Name</p>
+
+                @if (Students == null || Students.Count == 0)
+                {
+                    <div class="text-center text-muted py-4">No students enrolled.</div>
+                }
+                else
+                {
+                    <ul class="list-group">
+                        @foreach (var e in Students)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div><strong>@e.Student?.Name</strong></div>
+                                    <div class="small text-muted">@e.Student?.Email (@e.Student?.StudentId)</div>
+                                </div>
+                                <div>
+                                    <button class="btn btn-sm btn-danger" @onclick="() => RemoveEnrollment(e.Id)">Remove</button>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Course? Course { get; set; }
+    private List<Enrollment>? Students { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var context = DbFactory.CreateDbContext();
+        Course = await context.Courses.Include(c => c.Subject).Include(c => c.Semester).FirstOrDefaultAsync(c => c.Id == Id);
+        Students = await context.Enrollments.Include(e => e.Student).Where(e => e.CourseId == Id).ToListAsync();
+
+        if (Course == null)
+        {
+            NavigationManager.NavigateTo("notfound");
+        }
+    }
+
+    private async Task RemoveEnrollment(int enrollmentId)
+    {
+        using var context = DbFactory.CreateDbContext();
+        var enrollment = await context.Enrollments.FindAsync(enrollmentId);
+        if (enrollment != null)
+        {
+            context.Enrollments.Remove(enrollment);
+            await context.SaveChangesAsync();
+            Students = await context.Enrollments.Include(e => e.Student).Where(e => e.CourseId == Id).ToListAsync();
+        }
+    }
+}

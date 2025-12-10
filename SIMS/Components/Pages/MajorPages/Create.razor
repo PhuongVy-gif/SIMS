@@ -1,0 +1,76 @@
+﻿@page "/majors/create"
+@using Microsoft.EntityFrameworkCore
+@using SIMS.Data
+@inject IDbContextFactory<SIMS.Data.ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Create Major</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex align-items-center mb-4">
+        <a class="btn btn-outline-secondary me-3" href="/majors"><i class="bi bi-arrow-left"></i></a>
+        <h1 class="h4 mb-0"><i class="bi bi-mortarboard-fill text-primary me-2"></i>Create Major</h1>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <EditForm Model="Major" OnValidSubmit="AddMajor" FormName="createMajor" Enhance>
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger mb-3" />
+
+                        <div class="form-floating mb-3">
+                            <InputText id="name" @bind-Value="Major.Name" class="form-control" placeholder="Major name" />
+                            <label for="name">Major name</label>
+                            <ValidationMessage For="() => Major.Name" class="text-danger" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="departmentid" class="form-label">Department</label>
+                            <InputSelect id="departmentid" @bind-Value="Major.DepartmentId" class="form-select">
+                                <option value="0">-- Select department --</option>
+                                @foreach (var department in Departments)
+                                {
+                                    <option value="@department.Id">@department.Name</option>
+                                }
+                            </InputSelect>
+                            <ValidationMessage For="() => Major.DepartmentId" class="text-danger" />
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-primary">Create</button>
+                            <a class="btn btn-outline-secondary" href="/majors">Cancel</a>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+            @if (Departments == null || !Departments.Any())
+            {
+                <div class="mt-3 text-muted small">No departments found. Create a department first.</div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromForm]
+    private Major Major { get; set; } = new();
+
+    public List<Department> Departments { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+        Departments = await context.Departments.AsNoTracking().OrderBy(d => d.Name).ToListAsync();
+    }
+
+    // To protect from overposting attacks, see https://learn.microsoft.com/aspnet/core/blazor/forms/#mitigate-overposting-attacks.
+    private async Task AddMajor()
+    {
+        using var context = DbFactory.CreateDbContext();
+        context.Majors.Add(Major);
+        await context.SaveChangesAsync();
+        NavigationManager.NavigateTo("/majors");
+    }
+}

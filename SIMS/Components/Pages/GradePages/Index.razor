@@ -1,0 +1,99 @@
+﻿@page "/grades"
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.QuickGrid
+@using SIMS.Data
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Grade Management</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="mb-0">Grade Management</h1>
+    <p>
+        <a href="grades/import" class="btn btn-primary me-2">Import Grade</a>
+        <a href="/api/grades/export" class="btn btn-success">
+            <i class="bi bi-download"></i> Export Data
+        </a>
+    </p>
+</div>
+
+<div class="card shadow-sm">
+
+
+    <div class="card-body p-0">
+        <QuickGrid Class="table table-hover table-striped mb-0 align-middle" Items="@FilteredEnrollments" Pagination="pagination">
+
+            <PropertyColumn Property="@(s => s.Student.StudentId)" Title="Student ID" Sortable="true" />
+            <PropertyColumn Property="e => e.Student.Name" Title="Student Name" Sortable="true" />
+            <PropertyColumn Property="e => e.Course.Name" Title="Course" Sortable="true" />
+
+            <TemplateColumn Title="Final Score">
+                <div class="text-center">
+                    @(context.Grades.FirstOrDefault()?.FinalScore?.ToString("0.0") ?? "-")
+                </div>
+            </TemplateColumn>
+
+            <TemplateColumn Title="Total" Sortable="true" SortBy="@sortTotal">
+                <div class="text-center fw-bold">
+                    @(context.Grades.FirstOrDefault()?.TotalScore?.ToString("0.0") ?? "-")
+                </div>
+            </TemplateColumn>
+
+            <TemplateColumn Title="Rank">
+                @{
+                    var grade = context.Grades.FirstOrDefault();
+                    if (grade != null && grade.LetterGrade != null)
+                    {
+                        var badgeClass = grade.LetterGrade == "F" ? "bg-danger" : "bg-success";
+                        <span class="badge @badgeClass">@grade.LetterGrade</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary">N/A</span>
+                    }
+                }
+            </TemplateColumn>
+
+            <TemplateColumn Title="Actions" Class="text-end">
+                <div class="btn-group" role="group">
+                    <a href="@($"grades/view/{context.Id}")" class="btn btn-sm btn-outline-info" title="View Details">View</a>
+                    <a href="@($"grades/edit/{context.Id}")" class="btn btn-sm btn-outline-warning" title="Grade Student">Grade</a>
+                </div>
+            </TemplateColumn>
+
+        </QuickGrid>
+    </div>
+
+    <div class="card-footer bg-white">
+        <Paginator State="pagination" />
+    </div>
+</div>
+
+@code {
+    private ApplicationDbContext context = default!;
+    private List<Enrollment> allEnrollments = new();
+    private string searchTerm = string.Empty;
+    private PaginationState pagination = new PaginationState { ItemsPerPage = 10 };
+
+    private IQueryable<Enrollment> FilteredEnrollments =>
+        string.IsNullOrWhiteSpace(searchTerm)
+        ? allEnrollments.AsQueryable()
+        : allEnrollments.Where(e =>
+            (e.Student?.Name?.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ?? false) ||
+            (e.Student?.StudentId?.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ?? false)
+          ).AsQueryable();
+
+    GridSort<Enrollment> sortTotal = GridSort<Enrollment>
+        .ByAscending(e => e.Grades.FirstOrDefault() == null ? -1 : e.Grades.First().TotalScore);
+
+    protected override async Task OnInitializedAsync()
+    {
+        context = await DbFactory.CreateDbContextAsync();
+        allEnrollments = await context.Enrollments
+            .Include(e => e.Student)
+            .Include(e => e.Course).ThenInclude(c => c.Subject)
+            .Include(e => e.Grades)
+            .OrderByDescending(e => e.Id)
+            .ToListAsync();
+    }
+}

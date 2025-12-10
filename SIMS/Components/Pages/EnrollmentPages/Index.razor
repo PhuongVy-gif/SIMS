@@ -1,0 +1,138 @@
+﻿@page "/enrollments"
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.QuickGrid
+@using Microsoft.AspNetCore.Authorization
+@using SIMS.Data
+@attribute [Authorize]
+@implements IAsyncDisposable
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Enrollments</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0"><i class="bi bi-people me-2 text-primary"></i>Course Enrollments</h1>
+            <small class="text-muted">View courses and enrolled student counts</small>
+        </div>
+        <div class="ms-auto">
+            @if (IsAdmin)
+            {
+                <a href="/enrollments/assign-students" class="btn btn-outline-primary"><i class="bi bi-person-plus me-1"></i> Assign Students</a>
+            }
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+
+            @if (CourseEnrollments == null)
+            {
+                <p><em>Loading...</em></p>
+            }
+            else if (!CourseEnrollments.Any())
+            {
+                <div class="text-center text-muted py-4">No courses found.</div>
+            }
+            else
+            {
+                <QuickGrid TItem="CourseEnrollmentViewModel" Items="@(FilteredEnrollments.AsQueryable())" Class="table table-hover">
+                    <PropertyColumn Title="Course" Property="c => c.Name" />
+                    <PropertyColumn Title="Subject" Property="c => c.Subject != null ? c.Subject.Name : string.Empty" />
+                    <PropertyColumn Title="Semester" Property="c => c.Semester != null ? c.Semester.Name : string.Empty" />
+                    <PropertyColumn Title="Lecturer" Property="c => c.Lecturer != null ? c.Lecturer.Name : string.Empty" />
+                    <PropertyColumn Title="Students" Property="c => c.StudentCount" />
+
+                    <TemplateColumn Class="text-center align-middle" Context="c">
+                        <HeaderTemplate>
+                            <div class="text-center w-100 fw-bold">
+                                Actions
+                            </div>
+                        </HeaderTemplate>
+
+                        <ChildContent>
+                            <a class="btn btn-sm btn-outline-info me-1" href="@($"/enrollments/details/{c.Id}")">
+                                <i class="bi bi-eye-fill me-1"></i> View Students
+                            </a>
+                            @if (IsAdmin)
+                            {
+                                <a class="btn btn-sm btn-outline-primary" href="@($"/enrollments/assign-students?courseId={c.Id}")">
+                                    <i class="bi bi-person-plus me-1"></i> Assign Students
+                                </a>
+                            }
+                        </ChildContent>
+                    </TemplateColumn>
+
+                </QuickGrid>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private ApplicationDbContext? context;
+    private List<CourseEnrollmentViewModel>? CourseEnrollments { get; set; }
+    private bool IsAdmin = false;
+    private string searchTerm = string.Empty;
+
+    private List<CourseEnrollmentViewModel> FilteredEnrollments => string.IsNullOrWhiteSpace(searchTerm) ? CourseEnrollments ?? new() : (CourseEnrollments ?? new()).Where(c =>
+        (c.Name ?? string.Empty).Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+        || (c.Subject?.Name ?? string.Empty).Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+        || (c.Semester?.Name ?? string.Empty).Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+        || (c.Lecturer?.Name ?? string.Empty).Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+    ).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        context = await DbFactory.CreateDbContextAsync();
+
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        IsAdmin = authState.User.IsInRole("Admin");
+
+        var courses = await context.Courses
+            .Include(c => c.Subject)
+            .Include(c => c.Semester)
+            .Include(c => c.Lecturer)
+            .AsNoTracking()
+            .ToListAsync();
+
+        var enrollmentCounts = await context.Enrollments
+            .GroupBy(e => e.CourseId)
+            .Select(g => new { CourseId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.CourseId, x => x.Count);
+
+        CourseEnrollments = courses.Select(c => new CourseEnrollmentViewModel
+        {
+            Id = c.Id,
+            Name = c.Name,
+            Subject = c.Subject,
+            Semester = c.Semester,
+            Lecturer = c.Lecturer,
+            StudentCount = enrollmentCounts.ContainsKey(c.Id) ? enrollmentCounts[c.Id] : 0
+        }).ToList();
+    }
+
+    private void OnSearch(ChangeEventArgs e)
+    {
+        searchTerm = e?.Value?.ToString() ?? string.Empty;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (context is not null)
+        {
+            await context.DisposeAsync();
+        }
+    }
+
+    public class CourseEnrollmentViewModel
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public Subject? Subject { get; set; }
+        public Semester? Semester { get; set; }
+        public ApplicationUser? Lecturer { get; set; }
+        public int StudentCount { get; set; }
+    }
+}

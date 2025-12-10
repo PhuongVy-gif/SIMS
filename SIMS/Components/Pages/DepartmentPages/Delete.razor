@@ -1,0 +1,66 @@
+﻿@page "/departments/delete/{Id:int}"
+@using Microsoft.EntityFrameworkCore
+@using SIMS.Data
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Delete Department</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex align-items-center mb-4">
+        <a class="btn btn-outline-secondary me-3" href="/departments"><i class="bi bi-arrow-left"></i></a>
+        <h1 class="h4 mb-0 text-danger"><i class="bi bi-trash-fill me-2"></i>Delete Department</h1>
+    </div>
+
+    <div class="card border-danger shadow-sm">
+        <div class="card-body">
+            @if (department is null)
+            {
+                <p><em>Loading...</em></p>
+            }
+            else
+            {
+                <p class="lead">Are you sure you want to delete this department?</p>
+
+                <dl class="row mb-4">
+                    <dt class="col-sm-3 text-muted">ID</dt>
+                    <dd class="col-sm-9">@department.Id</dd>
+
+                    <dt class="col-sm-3 text-muted">Name</dt>
+                    <dd class="col-sm-9">@department.Name</dd>
+                </dl>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-danger" @onclick="ConfirmDelete">Delete permanently</button>
+                    <a class="btn btn-outline-secondary" href="/departments">Cancel</a>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private Department? department;
+
+    [Parameter]
+    public int Id { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+        department = await context.Departments.FirstOrDefaultAsync(m => m.Id == Id);
+
+        if (department is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+        }
+    }
+
+    private async Task ConfirmDelete()
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+        context.Departments.Remove(department!);
+        await context.SaveChangesAsync();
+        NavigationManager.NavigateTo("/departments");
+    }
+}

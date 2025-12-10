@@ -1,0 +1,169 @@
+﻿@page "/courses/edit/{Id:int}"
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Identity
+@rendermode InteractiveServer
+@using SIMS.Data
+@using Microsoft.AspNetCore.Components
+@inject IDbContextFactory<SIMS.Data.ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+@inject UserManager<ApplicationUser> UserManager
+@inject RoleManager<IdentityRole> RoleManager
+
+<PageTitle>Edit Course</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex align-items-center mb-4">
+        <a class="btn btn-outline-secondary me-3" href="/courses"><i class="bi bi-arrow-left"></i></a>
+        <h1 class="h4 mb-0"><i class="bi bi-pencil-square text-primary me-2"></i>Edit Course</h1>
+    </div>
+
+    <div class="row">
+        <div class="col-md-8">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    @if (Course is null)
+                    {
+                        <p><em>Loading...</em></p>
+                    }
+                    else
+                    {
+                        <EditForm Model="@Course" OnValidSubmit="UpdateCourse">
+                            <DataAnnotationsValidator />
+                            <ValidationSummary class="text-danger mb-3" />
+
+                            <div class="form-floating mb-3">
+                                <InputText id="name" @bind-Value="Course.Name" class="form-control" placeholder="Course name" />
+                                <label for="name">Course name</label>
+                                <ValidationMessage For="() => Course.Name" class="text-danger" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="subjectid" class="form-label">Subject</label>
+                                <InputSelect id="subjectid" @bind-Value="Course.SubjectId" class="form-select">
+                                    <option value="0">-- Select subject --</option>
+                                    @foreach (var s in Subjects)
+                                    {
+                                        <option value="@s.Id">@s.Name</option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="() => Course.SubjectId" class="text-danger" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="semesterid" class="form-label">Semester</label>
+                                <InputSelect id="semesterid" @bind-Value="Course.SemesterId" class="form-select">
+                                    <option value="0">-- Select semester --</option>
+                                    @foreach (var sem in Semesters)
+                                    {
+                                        <option value="@sem.Id">@sem.Name</option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="() => Course.SemesterId" class="text-danger" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="lecturerid" class="form-label">Lecturer</label>
+                                <InputSelect id="lecturerid" @bind-Value="Course.LecturerId" class="form-select">
+                                    <option value="">-- Select lecturer --</option>
+                                    @foreach (var lecturer in Lecturers)
+                                    {
+                                        <option value="@lecturer.Id">@lecturer.Name</option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="() => Course.LecturerId" class="text-danger" />
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-primary">Save</button>
+                                <a class="btn btn-outline-secondary" href="/courses">Cancel</a>
+                            </div>
+                        </EditForm>
+                    }
+                </div>
+            </div>
+            @if (Subjects == null || !Subjects.Any() || Semesters == null || !Semesters.Any())
+            {
+                <div class="mt-3 text-muted small">Please ensure Subjects and Semesters exist before editing a course.</div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+    // [SupplyParameterFromForm]
+    // Use a normal local property for the Course to avoid supply-from-form interfering with Blazor state
+    private Course? Course { get; set; }
+
+    private List<Subject> Subjects { get; set; } = new();
+    private List<Semester> Semesters { get; set; } = new();
+    private List<ApplicationUser> Lecturers { get; set; } = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        using var context = DbFactory.CreateDbContext();
+        Course = await context.Courses.FirstOrDefaultAsync(m => m.Id == Id);
+
+        if (Course is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+            return;
+        }
+
+        Subjects = await context.Subjects.AsNoTracking().OrderBy(s => s.Name).ToListAsync();
+        Semesters = await context.Semesters.AsNoTracking().OrderBy(s => s.Name).ToListAsync();
+
+        if (await RoleManager.RoleExistsAsync("Lecture"))
+        {
+            var lectures = await UserManager.GetUsersInRoleAsync("Lecture");
+            Lecturers = lectures.ToList();
+        }
+    }
+
+    private async Task UpdateCourse()
+    {
+        if (Course is null) return;
+
+       
+        using var context = DbFactory.CreateDbContext();
+
+     
+        var courseInDb = await context.Courses.FirstOrDefaultAsync(c => c.Id == Course.Id);
+
+        if (courseInDb != null)
+        {
+
+            courseInDb.Name = Course.Name;
+            courseInDb.SubjectId = Course.SubjectId;
+            courseInDb.SemesterId = Course.SemesterId;
+            courseInDb.LecturerId = Course.LecturerId;
+
+ 
+            try
+            {
+                await context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!CourseExists(Course.Id))
+                {
+                    NavigationManager.NavigateTo("notfound");
+                    return;
+                }
+                else
+                {
+                    throw;
+                }
+            }
+        }
+
+        NavigationManager.NavigateTo("/courses");
+    }
+
+    private bool CourseExists(int id)
+    {
+        using var context = DbFactory.CreateDbContext();
+        return context.Courses.Any(e => e.Id == id);
+    }
+}

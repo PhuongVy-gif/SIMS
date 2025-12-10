@@ -1,0 +1,91 @@
+﻿@page "/courses/delete/{Id:int}"
+@using Microsoft.EntityFrameworkCore
+@using SIMS.Data
+@rendermode InteractiveServer
+@inject IDbContextFactory<SIMS.Data.ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Delete Course</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex align-items-center mb-4">
+        <div>
+            <h1 class="h4 mb-0 text-danger"><i class="bi bi-trash-fill me-2"></i>Delete Course</h1>
+            <small class="text-muted">This action cannot be undone.</small>
+        </div>
+        <div class="ms-auto">
+            <a class="btn btn-outline-secondary" href="/courses"><i class="bi bi-arrow-left me-1"></i> Back to list</a>
+        </div>
+    </div>
+
+    <div class="card border-danger shadow-sm">
+        <div class="card-body">
+            @if (course is null)
+            {
+                <p><em>Loading...</em></p>
+            }
+            else
+            {
+                <p class="lead">Are you sure you want to delete the following course?</p>
+
+                <dl class="row">
+                    <dt class="col-sm-3 text-muted">Name</dt>
+                    <dd class="col-sm-9">@course.Name</dd>
+
+                    <dt class="col-sm-3 text-muted">Subject</dt>
+                    <dd class="col-sm-9">@course.Subject?.Name</dd>
+
+                    <dt class="col-sm-3 text-muted">Semester</dt>
+                    <dd class="col-sm-9">@course.Semester?.Name</dd>
+
+                    <dt class="col-sm-3 text-muted">Lecturer</dt>
+                    <dd class="col-sm-9">@course.Lecturer?.Name</dd>
+                </dl>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-danger" @onclick="ConfirmDelete">Delete permanently</button>
+                    <a class="btn btn-outline-secondary" href="/courses">Cancel</a>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Course? course;
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var context = DbFactory.CreateDbContext();
+        course = await context.Courses
+            .Include(c => c.Subject)
+            .Include(c => c.Semester)
+            .Include(c => c.Lecturer)
+            .FirstOrDefaultAsync(m => m.Id == Id);
+
+        if (course is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+        }
+    }
+
+    private async Task ConfirmDelete()
+    {
+        
+        using var context = DbFactory.CreateDbContext();
+
+ 
+        var courseToDelete = await context.Courses.FindAsync(Id);
+
+        if (courseToDelete != null)
+        {
+            context.Courses.Remove(courseToDelete);
+            await context.SaveChangesAsync();
+        }
+
+        NavigationManager.NavigateTo("/courses");
+    }
+}

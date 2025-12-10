@@ -1,0 +1,121 @@
+﻿@page "/majors/edit/{Id:int}"
+@using Microsoft.EntityFrameworkCore
+@using SIMS.Data
+@using Microsoft.AspNetCore.Components
+
+@rendermode InteractiveServer
+
+@inject IDbContextFactory<SIMS.Data.ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Edit Major</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex align-items-center mb-4">
+        <a class="btn btn-outline-secondary me-3" href="/majors"><i class="bi bi-arrow-left"></i></a>
+        <h1 class="h4 mb-0"><i class="bi bi-pencil-square text-primary me-2"></i>Edit Major</h1>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    @if (Major is null)
+                    {
+                        <p><em>Loading...</em></p>
+                    }
+                    else
+                    {
+                        <EditForm Model="Major" OnValidSubmit="UpdateMajor">
+                            <DataAnnotationsValidator />
+                            <ValidationSummary class="text-danger mb-3" />
+
+                            <div class="form-floating mb-3">
+                                <InputText id="name" @bind-Value="Major.Name" class="form-control" placeholder="Major name" />
+                                <label for="name">Major name</label>
+                                <ValidationMessage For="() => Major.Name" class="text-danger" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="departmentid" class="form-label">Department</label>
+                                <InputSelect id="departmentid" @bind-Value="Major.DepartmentId" class="form-select">
+                                    <option value="0">-- Select department --</option>
+                                    @foreach (var department in Departments)
+                                    {
+                                        <option value="@department.Id">@department.Name</option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="() => Major.DepartmentId" class="text-danger" />
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-primary">Save</button>
+                                <a class="btn btn-outline-secondary" href="/majors">Cancel</a>
+                            </div>
+                        </EditForm>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Major? Major { get; set; }
+    public List<Department> Departments { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+        Major = await context.Majors.FirstOrDefaultAsync(m => m.Id == Id);
+        Departments = await context.Departments.AsNoTracking().OrderBy(d => d.Name).ToListAsync();
+
+        if (Major is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+        }
+    }
+
+    private async Task UpdateMajor()
+    {
+        if (Major is null) return;
+
+        using var context = await DbFactory.CreateDbContextAsync();
+
+        var majorInDb = await context.Majors.FirstOrDefaultAsync(m => m.Id == Id);
+
+        if (majorInDb != null)
+        {
+            majorInDb.Name = Major.Name;
+            majorInDb.DepartmentId = Major.DepartmentId;
+
+            try
+            {
+                await context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!MajorExists(Major.Id))
+                {
+                    NavigationManager.NavigateTo("notfound");
+                    return;
+                }
+                else
+                {
+                    throw;
+                }
+            }
+        }
+
+        NavigationManager.NavigateTo("/majors");
+    }
+
+    private bool MajorExists(int id)
+    {
+        using var context = DbFactory.CreateDbContext();
+        return context.Majors.Any(e => e.Id == id);
+    }
+}

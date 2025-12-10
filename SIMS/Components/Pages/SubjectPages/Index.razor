@@ -1,0 +1,95 @@
+﻿@page "/subjects"
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.QuickGrid
+@using SIMS.Data
+@implements IAsyncDisposable
+@inject IDbContextFactory<SIMS.Data.ApplicationDbContext> DbFactory
+
+<PageTitle>Subjects</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0"><i class="bi bi-card-list me-2 text-primary"></i>Subjects</h1>
+            <small class="text-muted">Manage academic subjects</small>
+        </div>
+        <div class="ms-auto d-flex gap-2">
+            <a class="btn btn-outline-secondary" href="/subjects/create"><i class="bi bi-plus-circle me-1"></i> Create Subject</a>
+            <a class="btn btn-outline-primary" href="/majors"><i class="bi bi-mortarboard me-1"></i> Majors</a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+
+            @if (Subjects == null)
+            {
+                <p><em>Loading...</em></p>
+            }
+            else if (!Subjects.Any())
+            {
+                <div class="text-center text-muted py-4">No subjects found.</div>
+            }
+            else
+            {
+                <QuickGrid TItem="SIMS.Data.Subject" Items="@(FilteredSubjects.AsQueryable())" Class="table table-hover">
+                    <PropertyColumn Property="@(s => s.Id)" Title="ID" />
+                    <PropertyColumn Property="@(s => s.Code)" Title="Code" Sortable="true" />
+                    <PropertyColumn Property="@(s => s.Name)" Title="Name" Sortable="true" />
+
+                    <TemplateColumn Class="text-center align-middle" Context="s">
+                        <HeaderTemplate>
+                            <div class="text-center w-100 fw-bold">
+                                Actions
+                            </div>
+                        </HeaderTemplate>
+
+                        <ChildContent>
+                            <a class="btn btn-sm btn-outline-success me-1" href="@($"/subjects/edit/{s.Id}")">
+                                <i class="bi bi-pencil-fill me-1"></i> Edit
+                            </a>
+                            <a class="btn btn-sm btn-outline-info me-1" href="@($"/subjects/details/{s.Id}")">
+                                <i class="bi bi-eye-fill me-1"></i> Details
+                            </a>
+                            <a class="btn btn-sm btn-outline-danger" href="@($"/subjects/delete/{s.Id}")">
+                                <i class="bi bi-trash-fill me-1"></i> Delete
+                            </a>
+                        </ChildContent>
+                    </TemplateColumn>
+
+                </QuickGrid>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private ApplicationDbContext? context;
+    private List<Subject>? Subjects { get; set; }
+
+    private List<Subject> FilteredSubjects => string.IsNullOrWhiteSpace(searchTerm) ? Subjects ?? new() : (Subjects ?? new()).Where(s =>
+        (s.Code ?? string.Empty).Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+        || (s.Name ?? string.Empty).Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+    ).ToList();
+
+    private string searchTerm = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        context = await DbFactory.CreateDbContextAsync();
+        Subjects = await context.Subjects.AsNoTracking().OrderBy(s => s.Name).ToListAsync();
+    }
+
+    private void OnSearch(ChangeEventArgs e)
+    {
+        searchTerm = e?.Value?.ToString() ?? string.Empty;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (context != null)
+        {
+            await context.DisposeAsync();
+        }
+    }
+}

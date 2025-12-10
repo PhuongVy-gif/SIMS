@@ -1,0 +1,70 @@
+﻿@page "/courses/details/{Id:int}"
+@using Microsoft.EntityFrameworkCore
+@using SIMS.Data
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager Navigation
+
+<PageTitle>Course Details</PageTitle>
+
+<div class="container p-4">
+    <div class="d-flex align-items-center mb-4">
+        <a class="btn btn-outline-secondary me-3" href="/courses"><i class="bi bi-arrow-left"></i></a>
+        <h1 class="h4 mb-0">Course Details</h1>
+    </div>
+
+    @if (course is null)
+    {
+        <p><em>Loading...</em></p>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">@course.Name</h5>
+            </div>
+            <div class="card-body">
+                <dl class="row">
+                    <dt class="col-sm-3">Course Name</dt>
+                    <dd class="col-sm-9">@course.Name</dd>
+
+                    <dt class="col-sm-3">Subject</dt>
+                    <dd class="col-sm-9">@(course.Subject?.Name ?? "N/A")</dd>
+
+                    <dt class="col-sm-3">Semester</dt>
+                    <dd class="col-sm-9">@(course.Semester?.Name ?? "N/A")</dd>
+
+                    <dt class="col-sm-3">Lecturer</dt>
+                    <dd class="col-sm-9">@(course.Lecturer?.UserName ?? "Unassigned")</dd>
+                </dl>
+
+                <div class="mt-3">
+                    <a href="@($"/courses/edit/{course.Id}")" class="btn btn-warning me-2">Edit</a>
+                    <a href="/courses" class="btn btn-secondary">Back to List</a>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Course? course;
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var context = DbFactory.CreateDbContext();
+
+        course = await context.Courses
+            .Include(c => c.Subject)
+            .Include(c => c.Semester)
+            .Include(c => c.Lecturer)
+            .FirstOrDefaultAsync(m => m.Id == Id);
+
+        if (course is null)
+        {
+            Navigation.NavigateTo("/notfound");
+        }
+    }
+}

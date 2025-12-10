@@ -1,0 +1,67 @@
+﻿@page "/subjects/details/{Id:int}"
+@using Microsoft.EntityFrameworkCore
+@using SIMS.Data
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Subject Details</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex align-items-center mb-4">
+        <a class="btn btn-outline-secondary me-3" href="/subjects"><i class="bi bi-arrow-left"></i></a>
+        <h1 class="h4 mb-0"><i class="bi bi-card-list text-primary me-2"></i>Subject Details</h1>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            @if (subject is null)
+            {
+                <p><em>Loading...</em></p>
+            }
+            else
+            {
+                <h3 class="mb-3">@subject.Name</h3>
+
+                <dl class="row mb-4">
+                    <dt class="col-sm-3 text-muted">ID</dt>
+                    <dd class="col-sm-9">@subject.Id</dd>
+
+                    <dt class="col-sm-3 text-muted">Code</dt>
+                    <dd class="col-sm-9">@subject.Code</dd>
+
+                    <dt class="col-sm-3 text-muted">Name</dt>
+                    <dd class="col-sm-9">@subject.Name</dd>
+                </dl>
+
+                <div class="d-flex gap-2">
+                    <a class="btn btn-primary" href="@($"/subjects/edit/{subject.Id}")">
+                        <i class="bi bi-pencil-fill me-1"></i> Edit
+                    </a>
+                    <a class="btn btn-outline-secondary" href="/subjects">
+                        <i class="bi bi-arrow-left me-1"></i> Back to list
+                    </a>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private Subject? subject;
+
+    [Parameter]
+    public int Id { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+        subject = await context.Subjects
+                                .AsNoTracking()
+                                .FirstOrDefaultAsync(m => m.Id == Id);
+
+        if (subject is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+        }
+    }
+}

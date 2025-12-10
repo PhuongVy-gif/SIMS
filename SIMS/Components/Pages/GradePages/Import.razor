@@ -1,0 +1,247 @@
+﻿@page "/grades/import"
+@using Microsoft.EntityFrameworkCore
+@using SIMS.Data
+@using OfficeOpenXml
+@inject ApplicationDbContext Context
+@inject NavigationManager NavigationManager
+@inject IWebHostEnvironment Environment
+
+<PageTitle>Import Grade</PageTitle>
+
+<h1>Import Grade</h1>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h4>Upload Excel File</h4>
+            </div>
+            <div class="card-body">
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger">@errorMessage</div>
+                }
+
+                @if (!string.IsNullOrEmpty(successMessage))
+                {
+                    <div class="alert alert-success">@successMessage</div>
+                }
+
+                <div class="mb-3">
+                    <label for="fileInput" class="form-label">Select Excel File:</label>
+                    <InputFile id="fileInput" OnChange="HandleFileSelected" class="form-control" accept=".xlsx,.xls" />
+                </div>
+
+                <div class="mb-3">
+                    <button class="btn btn-primary" @onclick="ImportGrades" disabled="@(selectedFile == null || isProcessing)">
+                        @if (isProcessing)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        Import Grades
+                    </button>
+                    <a href="/grades" class="btn btn-secondary">Cancel</a>
+                </div>
+
+                <div class="mt-4">
+                    <h5>Download Template</h5>
+                    <p>Download the Excel template to ensure your file has the correct format:</p>
+                    <a href="/template/grade_import_template.xlsx" download class="btn btn-success">Download Template</a>
+                </div>
+
+                <div class="mt-4">
+                    <h5>Import Format</h5>
+                    <p>The Excel file should contain the following columns:</p>
+                    <ul>
+                        <li><strong>EnrollmentId</strong>: The enrollment ID</li>
+                        <li><strong>StudentCode</strong>: The student code</li>
+                        <li><strong>FinalScore</strong>: Final score (0-100)</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (importResults.Any())
+{
+    <div class="card mt-3">
+        <div class="card-header">
+            <h4>Import Results</h4>
+        </div>
+        <div class="card-body">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Row</th>
+                        <th>Status</th>
+                        <th>Message</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var result in importResults)
+                    {
+                        <tr class="@(result.Success ? "table-success" : "table-danger")">
+                            <td>@result.RowNumber</td>
+                            <td>@(result.Success ? "Success" : "Failed")</td>
+                            <td>@result.Message</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private IBrowserFile? selectedFile;
+    private bool isProcessing = false;
+    private string? errorMessage;
+    private string? successMessage;
+    private List<ImportResult> importResults = new();
+
+    protected override void OnInitialized() { }
+
+    private void HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        selectedFile = e.File;
+        errorMessage = null;
+        successMessage = null;
+        importResults.Clear();
+    }
+
+    private async Task ImportGrades()
+    {
+        if (selectedFile == null) return;
+
+        isProcessing = true;
+        errorMessage = null;
+        successMessage = null;
+        importResults.Clear();
+
+        try
+        {
+            using var stream = selectedFile.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            using var package = new ExcelPackage(stream);
+            var worksheet = package.Workbook.Worksheets[0];
+
+            var rowCount = worksheet.Dimension?.Rows ?? 0;
+            if (rowCount < 2)
+            {
+                errorMessage = "The Excel file is empty or has no data rows.";
+                return;
+            }
+
+            int successCount = 0;
+            int errorCount = 0;
+
+            for (int row = 2; row <= rowCount; row++)
+            {
+                try
+                {
+                    var enrollmentIdText = worksheet.Cells[row, 1].Value?.ToString();
+         
+                    var finalScoreText = worksheet.Cells[row, 3].Value?.ToString();
+
+                    if (string.IsNullOrWhiteSpace(enrollmentIdText))
+                    {
+                        importResults.Add(new ImportResult { RowNumber = row, Success = false, Message = "Enrollment ID is required" });
+                        errorCount++;
+                        continue;
+                    }
+
+                    if (!int.TryParse(enrollmentIdText, out int enrollmentId))
+                    {
+                        importResults.Add(new ImportResult { RowNumber = row, Success = false, Message = "Invalid Enrollment ID" });
+                        errorCount++;
+                        continue;
+                    }
+
+                    var enrollment = await Context.Enrollments
+                        .Include(e => e.Student)
+                        .FirstOrDefaultAsync(e => e.Id == enrollmentId);
+
+                    if (enrollment == null)
+                    {
+                        importResults.Add(new ImportResult { RowNumber = row, Success = false, Message = $"Enrollment ID {enrollmentId} not found" });
+                        errorCount++;
+                        continue;
+                    }
+
+                    decimal? finalScore = null;
+                    if (!string.IsNullOrWhiteSpace(finalScoreText) && decimal.TryParse(finalScoreText, out var finScore))
+                        finalScore = finScore;
+
+         
+                    decimal? totalScore = finalScore;
+
+         
+                    string? letterGrade = null;
+                    if (totalScore.HasValue)
+                    {
+                        letterGrade = totalScore.Value >= 90 ? "D" :  // Distinction
+                                      totalScore.Value >= 80 ? "M" :  // Merit
+                                      totalScore.Value >= 65 ? "P" :  // Pass
+                                      "F";                            // Fail
+                    }
+
+                    var existingGrade = await Context.Grades.FirstOrDefaultAsync(g => g.EnrollmentId == enrollmentId);
+
+                    if (existingGrade != null)
+                    {
+                        existingGrade.MidtermScore = null; 
+                        existingGrade.FinalScore = finalScore;
+                        existingGrade.TotalScore = totalScore;
+                        existingGrade.LetterGrade = letterGrade;
+                        existingGrade.UpdatedDate = DateTime.Now;
+                    }
+                    else
+                    {
+                        var newGrade = new Grade
+                        {
+                            EnrollmentId = enrollmentId,
+                            MidtermScore = null,
+                            FinalScore = finalScore,
+                            TotalScore = totalScore,
+                            LetterGrade = letterGrade,
+                            UpdatedDate = DateTime.Now
+                        };
+                        Context.Grades.Add(newGrade);
+                    }
+
+                    await Context.SaveChangesAsync();
+
+                    importResults.Add(new ImportResult
+                    {
+                        RowNumber = row,
+                        Success = true,
+                        Message = $"Grade imported successfully for {enrollment.Student.StudentId}"
+                    });
+                    successCount++;
+                }
+                catch (Exception ex)
+                {
+                    importResults.Add(new ImportResult { RowNumber = row, Success = false, Message = $"Error: {ex.Message}" });
+                    errorCount++;
+                }
+            }
+
+            successMessage = $"Import completed: {successCount} successful, {errorCount} failed";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error processing file: {ex.Message}";
+        }
+        finally
+        {
+            isProcessing = false;
+        }
+    }
+
+    private class ImportResult
+    {
+        public int RowNumber { get; set; }
+        public bool Success { get; set; }
+        public string Message { get; set; } = string.Empty;
+    }
+}

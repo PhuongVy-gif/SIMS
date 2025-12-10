@@ -1,0 +1,60 @@
+﻿@page "/semesters/details/{Id:int}"
+@using Microsoft.EntityFrameworkCore
+@using SIMS.Data
+@inject IDbContextFactory<SIMS.Data.ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Semester Details</PageTitle>
+
+<h1>Semester Details</h1>
+
+<div>
+    <h4>Semester Information</h4>
+    <hr />
+    @if (semester is null)
+    {
+        <p><em>Loading... or semester not found.</em></p>
+    }
+    else
+    {
+        <dl class="row">
+            @* ADDED: Display the ID *@
+            <dt class="col-sm-2">ID</dt>
+            <dd class="col-sm-10">@semester.Id</dd>
+
+            <dt class="col-sm-2">Name</dt>
+            <dd class="col-sm-10">@semester.Name</dd>
+
+   
+        </dl>
+
+        <div>
+            <a href="@($"/semesters/edit/{semester.Id}")" class="btn btn-primary">
+                <i class="bi bi-pencil-fill"></i> Edit
+            </a>
+            <a href="/semesters" class="btn btn-secondary ms-2">
+                <i class="bi bi-arrow-left"></i> Back to List
+            </a>
+        </div>
+    }
+</div>
+
+@code {
+    private Semester? semester;
+
+    [Parameter]
+    public int Id { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+        semester = await context.Semesters
+                                .AsNoTracking()
+                                .FirstOrDefaultAsync(m => m.Id == Id);
+
+        if (semester is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+        }
+    }
+}

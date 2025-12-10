@@ -1,0 +1,218 @@
+@page "/"
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Authorization
+@using SIMS.Data
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Home</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="row align-items-center mb-5">
+        <div class="col-md-8">
+            <h1 class="display-5 fw-bold text-primary">Welcome to SIMS</h1>
+            <p class="lead text-muted">Student Information Management System</p>
+            <AuthorizeView>
+                <Authorized>
+                    <p>Hello, <strong>@context.User.Identity?.Name</strong>! Have a great working day.</p>
+                </Authorized>
+                <NotAuthorized>
+                    <p>Please login to access your dashboard.</p>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+        <div class="col-md-4 text-md-end">
+            <AuthorizeView>
+                <NotAuthorized>
+                    <a class="btn btn-primary btn-lg me-2" href="Account/Login">Login</a>
+                    <a class="btn btn-outline-secondary btn-lg" href="Account/Register">Register</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </div>
+
+    <AuthorizeView Roles="Admin">
+        <Authorized>
+            <div class="d-flex align-items-center mb-3">
+                <h4 class="mb-0 me-3"><i class="bi bi-speedometer2 me-2"></i>Admin Dashboard</h4>
+                <span class="badge bg-danger">Admin Only</span>
+            </div>
+
+            <div class="row g-4 mb-4">
+                <div class="col-sm-6 col-md-3">
+                    <div class="card shadow-sm h-100 border-start border-4 border-primary">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="text-muted small">Subjects</div>
+                                    <div class="h3 mb-0">@SubjectsCount</div>
+                                </div>
+                                <div class="fs-1 text-primary opacity-25"><i class="bi bi-list-ul"></i></div>
+                            </div>
+                        </div>
+                        <div class="card-footer bg-transparent border-top-0 py-2">
+                            <a class="text-decoration-none small stretched-link" href="/subjects">Manage Subjects <i class="bi bi-chevron-right"></i></a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-sm-6 col-md-3">
+                    <div class="card shadow-sm h-100 border-start border-4 border-success">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="text-muted small">Courses</div>
+                                    <div class="h3 mb-0">@CoursesCount</div>
+                                </div>
+                                <div class="fs-1 text-success opacity-25"><i class="bi bi-book"></i></div>
+                            </div>
+                        </div>
+                        <div class="card-footer bg-transparent border-top-0 py-2">
+                            <a class="text-decoration-none small stretched-link" href="/courses">Manage Courses <i class="bi bi-chevron-right"></i></a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-sm-6 col-md-3">
+                    <div class="card shadow-sm h-100 border-start border-4 border-warning">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="text-muted small">Semesters</div>
+                                    <div class="h3 mb-0">@SemestersCount</div>
+                                </div>
+                                <div class="fs-1 text-warning opacity-25"><i class="bi bi-calendar3"></i></div>
+                            </div>
+                        </div>
+                        <div class="card-footer bg-transparent border-top-0 py-2">
+                            <a class="text-decoration-none small stretched-link" href="/semesters">Manage Semesters <i class="bi bi-chevron-right"></i></a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-sm-6 col-md-3">
+                    <div class="card shadow-sm h-100 border-start border-4 border-info">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="text-muted small">Users</div>
+                                    <div class="h3 mb-0">@UsersCount</div>
+                                </div>
+                                <div class="fs-1 text-info opacity-25"><i class="bi bi-people"></i></div>
+                            </div>
+                        </div>
+                        <div class="card-footer bg-transparent border-top-0 py-2">
+                            <a class="text-decoration-none small stretched-link" href="/users">Manage Users <i class="bi bi-chevron-right"></i></a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm mb-4">
+                <div class="card-body">
+                    <h5 class="card-title">Quick Actions</h5>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-outline-primary" href="/subjects/create"><i class="bi bi-plus-circle me-1"></i> New subject</a>
+                        <a class="btn btn-outline-success" href="/courses/create"><i class="bi bi-plus-circle me-1"></i> New course</a>
+                        <a class="btn btn-outline-secondary" href="/departments"><i class="bi bi-building me-1"></i> Departments</a>
+                    </div>
+                </div>
+            </div>
+        </Authorized>
+    </AuthorizeView>
+
+
+    <AuthorizeView Roles="Student">
+        <Authorized>
+            <div class="row">
+                <div class="col-lg-6">
+                    <div class="card shadow-sm border-primary h-100">
+                        <div class="card-body text-center p-5">
+                            <div class="text-primary mb-3 display-4"><i class="bi bi-backpack"></i></div>
+                            <h3>Student Portal</h3>
+                            <p class="text-muted">View your registered courses and manage your academic profile.</p>
+                            <a href="Account/Manage" class="btn btn-primary btn-lg mt-3">Go to Student Profile</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-body">
+                            <h5>Quick Links</h5>
+                            <div class="list-group list-group-flush mt-3">
+                                <a href="my-enrollments" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                                    <span><i class="bi bi-journal-bookmark me-2 text-primary"></i> My Enrollments</span>
+                                    <i class="bi bi-chevron-right"></i>
+                                </a>
+                               
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Authorized>
+    </AuthorizeView>
+
+
+    <AuthorizeView Roles="Lecture">
+        <Authorized>
+            <div class="row">
+                <div class="col-lg-6">
+                    <div class="card shadow-sm border-success h-100">
+                        <div class="card-body text-center p-5">
+                            <div class="text-success mb-3 display-4"><i class="bi bi-easel"></i></div>
+                            <h3>Lecturer Portal</h3>
+                            <p class="text-muted">Manage your assigned courses and view student lists.</p>
+                            <a href="Account/Manage" class="btn btn-success btn-lg mt-3">Go to Leture's Profile</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-body">
+                            <h5>Teaching Actions</h5>
+                            <div class="list-group list-group-flush mt-3">
+                                <a href="my-courses" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                                    <span><i class="bi bi-collection-play me-2 text-success"></i> My Courses</span>
+                                    <i class="bi bi-chevron-right"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Authorized>
+    </AuthorizeView>
+
+</div>
+
+@code {
+    private int SubjectsCount = 0;
+    private int CoursesCount = 0;
+    private int SemestersCount = 0;
+    private int UsersCount = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+       
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.IsInRole("Admin"))
+        {
+            try
+            {
+                using var context = DbFactory.CreateDbContext();
+                SubjectsCount = await context.Subjects.CountAsync();
+                CoursesCount = await context.Courses.CountAsync();
+                SemestersCount = await context.Semesters.CountAsync();
+                UsersCount = await context.Users.CountAsync();
+            }
+            catch
+            {
+                // Ignore errors
+            }
+        }
+    }
+}
